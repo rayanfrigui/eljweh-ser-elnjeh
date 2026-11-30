@@ -264,6 +264,8 @@ function renderProgress() {
   $("repair-button").hidden = !player?.repairEligible;
   const reviewButton = $("review-passwords");
   if (reviewButton) reviewButton.hidden = !player?.canReviewPasswords;
+  const manageButton = $("manage-accounts");
+  if (manageButton) manageButton.hidden = !player?.canManageAccounts;
   renderAccount(player);
   renderResult(player);
   scheduleAIRefresh();
@@ -470,7 +472,7 @@ async function checkRecovery() {
       const statusText = {
         declined:"The site owner declined this request.",
         used:"This request was already used.",
-        closed:"A different request was used to reset this password.",
+        closed:"This recovery request is closed.",
         expired:"This request expired."
       };
       $("auth-subtitle").textContent = statusText[data.status] || "This recovery link is unavailable.";
@@ -563,6 +565,67 @@ $("review-passwords")?.addEventListener("click", () => {
 });
 $("close-password-review")?.addEventListener("click", () => $("review-password-dialog").close());
 $("refresh-password-queue")?.addEventListener("click", loadPasswordQueue);
+
+let accountSearchRequest = 0;
+
+async function loadManagedAccounts() {
+  const list = $("managed-accounts-list");
+  const requestId = ++accountSearchRequest;
+  list.replaceChildren(make("p", "", "Loading accounts…"));
+  try {
+    const search = new URLSearchParams({q:$("account-search-name").value});
+    const data = await request("manage-accounts?" + search);
+    if (requestId !== accountSearchRequest) return;
+    if (!data.accounts.length) {
+      list.replaceChildren(make("p", "", "No matching accounts."));
+      return;
+    }
+    list.replaceChildren(...data.accounts.map(account => {
+      const row = make("section", "password-request");
+      const title = make("div");
+      const label = account.owner ? "Site owner" : account.deleted ? "Deleted" : "Active";
+      title.append(make("strong", "", account.name),make("small", "", label));
+      row.append(title);
+      if (account.owner) return row;
+
+      const action = account.deleted ? "restore" : "delete";
+      const controls = make("div", "recovery-controls");
+      const control = button("button secondary" + (account.deleted ? "" : " account-danger"),
+        account.deleted ? "Restore account" : "Delete account", async () => {
+          if (!account.deleted && !window.confirm(`Delete ${account.name}’s account? They’ll be signed out and their leaderboard entries will be hidden.`)) return;
+          control.disabled = true;
+          message($("manage-account-feedback"), "");
+          try {
+            await request("manage-accounts", {name:account.name,action});
+            message($("manage-account-feedback"), account.name + (account.deleted ? " was restored." : " was deleted."), true);
+            await loadManagedAccounts();
+          } catch (error) {
+            message($("manage-account-feedback"), error.message);
+          } finally {
+            control.disabled = false;
+          }
+        });
+      controls.append(control);
+      row.append(controls);
+      return row;
+    }));
+    if (data.more) list.append(make("p", "", "Enter a more specific username to see more results."));
+  } catch (error) {
+    if (requestId === accountSearchRequest) list.replaceChildren(make("p", "", error.message));
+  }
+}
+
+$("manage-accounts")?.addEventListener("click", () => {
+  $("search-accounts").reset();
+  message($("manage-account-feedback"), "");
+  $("manage-accounts-dialog").showModal();
+  loadManagedAccounts();
+});
+$("close-manage-accounts")?.addEventListener("click", () => $("manage-accounts-dialog").close());
+$("search-accounts")?.addEventListener("submit", event => {
+  event.preventDefault();
+  loadManagedAccounts();
+});
 
 $("answer-form").addEventListener("submit", async event => {
   event.preventDefault();

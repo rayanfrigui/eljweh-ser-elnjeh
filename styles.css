@@ -155,7 +155,12 @@ dialog form>.button{width:100%;margin-top:9px}
 .forgot-password{display:block;margin:0 auto 5px}
 .recovery-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
 #recovery-details>input{margin-bottom:10px}
-#review-password-dialog{width:min(520px,calc(100% - 30px))}
+#review-password-dialog,#manage-accounts-dialog{width:min(520px,calc(100% - 30px))}
+.account-search{margin-bottom:12px}
+.account-search>div{display:flex;gap:8px}
+.account-search input{min-width:0}
+.account-danger{background:#352128;color:#ffd8d8;border-color:#693b43}
+.account-danger:hover{background:#4c2c34}
 .password-queue{display:grid;gap:8px;max-height:48vh;overflow:auto}
 .password-request{display:grid;gap:7px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .password-request>div:first-child{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
