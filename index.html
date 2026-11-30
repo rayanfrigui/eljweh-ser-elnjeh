@@ -17,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css">
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=af9537f00c6b">
+  <script src="./app.js?v=b0ab23ecd06a" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -85,6 +85,7 @@
             </div>
             <button class="button secondary repair-button" id="repair-button" hidden>Repair yesterday’s streak</button>
             <p id="repair-feedback" class="notice" role="status" hidden></p>
+            <button class="button secondary repair-button" id="review-passwords" type="button" hidden>Password requests</button>
           </section>
           <section class="rules">
             <h2>How it works</h2>
@@ -113,5 +114,14 @@
     </section>
     <footer><a class="brand footer-brand" href="./"><span class="wordmark">eljweh <span class="brand-tail">ser elnjeh</span></span></a><span>Daily quant &amp; CS practice</span></footer>
   </main>
+
+  <dialog id="review-password-dialog" aria-labelledby="review-password-title">
+    <button class="dialog-close" type="button" aria-label="Close" id="close-password-review">×</button>
+    <h2 id="review-password-title">Password requests</h2>
+    <p>Verify the requester’s identity through a contact method you already trust, then match their request reference before approving.</p>
+    <div id="password-queue" class="password-queue" aria-live="polite"></div>
+    <p id="review-password-feedback" class="notice" role="status" hidden></p>
+    <button class="link-button" type="button" id="refresh-password-queue">Refresh requests</button>
+  </dialog>
 </body>
 </html>

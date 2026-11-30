@@ -151,6 +151,16 @@ dialog>p{color:var(--muted);margin-bottom:15px}
 dialog form>input{margin-bottom:11px}
 dialog form>.button{width:100%;margin-top:9px}
 .auth-switch{font-size:.875rem;color:var(--muted);margin-top:9px;text-align:center}
+.forgot-password{display:block;margin:0 auto 5px}
+.recovery-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+#recovery-details>input{margin-bottom:10px}
+#review-password-dialog{width:min(520px,calc(100% - 30px))}
+.password-queue{display:grid;gap:8px;max-height:48vh;overflow:auto}
+.password-request{display:grid;gap:7px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.password-request>div:first-child{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.password-request code{color:#e2d3ff;overflow-wrap:anywhere}
+.password-request .recovery-controls{margin:0}
+.password-request small{color:var(--muted)}
 @media(max-width:900px){
   .top-inner,.page{width:calc(100% - 48px)}
   .challenge{padding:23px}

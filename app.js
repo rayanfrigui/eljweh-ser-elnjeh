@@ -251,6 +251,8 @@ function renderProgress() {
   $("repair-count").textContent = player ? (player.repairAvailable ? "1 / 1" : "0 / 1") : "—";
   $("repair-copy").textContent = player?.repairAvailable === false ? "Used this month" : "One repair each month";
   $("repair-button").hidden = !player?.repairEligible;
+  const reviewButton = $("review-passwords");
+  if (reviewButton) reviewButton.hidden = !player?.canReviewPasswords;
   renderAccount(player);
   renderResult(player);
 }
@@ -308,6 +310,7 @@ async function goToAccount(mode) {
 
 function openAuth(mode) {
   if (apiOrigin) return goToAccount(mode);
+  showAuthPanel("signin");
   view.authMode = mode;
   const register = mode === "register";
   $("auth-title").textContent = register ? "Create your account" : "Welcome back";
@@ -315,17 +318,17 @@ function openAuth(mode) {
   $("auth-submit").textContent = register ? "Create account" : "Sign in";
   $("auth-switch-label").textContent = register ? "Already have an account?" : "New to eljweh ser elnjeh?";
   $("auth-switch").textContent = register ? "Sign in" : "Create an account";
+  $("forgot-password").hidden = register;
   $("password").autocomplete = register ? "new-password" : "current-password";
   $("password").minLength = register ? 10 : 1;
   $("password").placeholder = register ? "At least 10 characters" : "Your password";
   $("password").value = "";
   message($("auth-error"), "");
-  if (!$("auth-dialog").open) $("auth-dialog").showModal();
   $("username").focus();
 }
 
 $("auth-switch")?.addEventListener("click", () => openAuth(view.authMode === "login" ? "register" : "login"));
-document.querySelector(".dialog-close")?.addEventListener("click", () => $("auth-dialog").close());
+$("auth-dialog")?.querySelector(".dialog-close").addEventListener("click", () => $("auth-dialog").close());
 $("auth-dialog")?.addEventListener("close", () => {
   if (accountReturn) location.replace(accountReturn);
 });
@@ -357,6 +360,186 @@ $("auth-form")?.addEventListener("submit", async event => {
     $("auth-switch").disabled = false;
   }
 });
+
+function showAuthPanel(panel) {
+  const signIn = panel === "signin";
+  $("auth-form").hidden = !signIn;
+  $("auth-links").hidden = !signIn;
+  $("recovery-request").hidden = panel !== "request";
+  $("recovery-details").hidden = panel !== "details";
+  $("recovery-reset").hidden = panel !== "reset";
+  $("recovery-links").hidden = signIn;
+  $("check-recovery").hidden = panel !== "status";
+  $("leave-recovery").textContent = accountReturn && !accountChallenge ? "Back to the site" : "Back to sign in";
+  message($("recovery-feedback"), "");
+  if (!$("auth-dialog").open) $("auth-dialog").showModal();
+}
+
+function openRecoveryRequest() {
+  $("recovery-username").value = $("username").value;
+  $("password").value = "";
+  $("auth-title").textContent = "Forgot your password?";
+  $("auth-subtitle").textContent = "Enter your username to request approval from the site owner.";
+  showAuthPanel("request");
+  $("recovery-username").focus();
+}
+
+$("forgot-password")?.addEventListener("click", openRecoveryRequest);
+$("leave-recovery")?.addEventListener("click", () => {
+  if (accountReturn && !accountChallenge) location.replace(accountReturn);
+  else openAuth("login");
+});
+$("recovery-request")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = event.submitter;
+  submit.disabled = true;
+  message($("recovery-feedback"), "");
+  try {
+    const data = await request("password-recovery/request", {name:$("recovery-username").value});
+    const link = new URL("/account", location.origin);
+    link.searchParams.set("mode", "reset");
+    link.hash = new URLSearchParams({token:data.token});
+    $("recovery-reference").value = data.reference;
+    $("recovery-link").value = link.href;
+    $("open-recovery-link").href = link.href;
+    $("auth-title").textContent = "Save your recovery link";
+    $("auth-subtitle").textContent = "Share the request reference with the site owner so they can verify your identity. Keep the recovery link private and reopen it after approval.";
+    showAuthPanel("details");
+    $("copy-recovery-link").focus();
+  } catch (error) {
+    message($("recovery-feedback"), error.message);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+$("copy-recovery-link")?.addEventListener("click", async () => {
+  const input = $("recovery-link");
+  try {
+    await navigator.clipboard.writeText(input.value);
+    message($("recovery-feedback"), "Private recovery link copied.", true);
+  } catch {
+    input.focus();
+    input.select();
+    message($("recovery-feedback"), "Copy the selected recovery link.");
+  }
+});
+
+const recoveryToken = accountReturn && query.get("mode") === "reset"
+  ? new URLSearchParams(location.hash.slice(1)).get("token") : null;
+
+async function checkRecovery() {
+  $("auth-title").textContent = "Password recovery";
+  $("auth-subtitle").textContent = "Checking your request…";
+  showAuthPanel("status");
+  const check = $("check-recovery");
+  check.disabled = true;
+  try {
+    const data = await request("password-recovery/status", {token:recoveryToken});
+    if (data.status === "approved") {
+      $("auth-title").textContent = "Choose a new password";
+      $("auth-subtitle").textContent = "Your approved link is valid for 24 hours from approval. Use at least 10 characters.";
+      showAuthPanel("reset");
+      $("new-password").focus();
+    } else if (data.status === "pending") {
+      $("auth-subtitle").textContent = "Waiting for the site owner to approve. Reopen this link after they respond. Requests are open for three days.";
+    } else {
+      const statusText = {
+        declined:"The site owner declined this request.",
+        used:"This request was already used.",
+        closed:"A different request was used to reset this password.",
+        expired:"This request expired."
+      };
+      $("auth-subtitle").textContent = statusText[data.status] || "This recovery link is unavailable.";
+      check.hidden = true;
+    }
+  } catch (error) {
+    $("auth-subtitle").textContent = "Open your recovery link to view its status.";
+    message($("recovery-feedback"), error.message);
+  } finally {
+    check.disabled = false;
+  }
+}
+
+$("check-recovery")?.addEventListener("click", checkRecovery);
+$("recovery-reset")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const password = $("new-password").value;
+  if (password !== $("confirm-password").value) {
+    message($("recovery-feedback"), "The passwords don’t match.");
+    return;
+  }
+  const submit = event.submitter;
+  submit.disabled = true;
+  message($("recovery-feedback"), "");
+  try {
+    await request("password-recovery/complete", {token:recoveryToken, password});
+    $("recovery-reset").reset();
+    history.replaceState(null, "", location.pathname + location.search);
+    $("auth-title").textContent = "Password changed";
+    $("auth-subtitle").textContent = "You can sign in with your new password.";
+    showAuthPanel("finished");
+  } catch (error) {
+    message($("recovery-feedback"), error.message);
+    $("check-recovery").hidden = false;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+const reviewDate = new Intl.DateTimeFormat("en-US", {
+  dateStyle:"medium", timeStyle:"short", timeZone:"America/New_York"
+});
+
+async function loadPasswordQueue() {
+  const queue = $("password-queue");
+  const refreshButton = $("refresh-password-queue");
+  queue.replaceChildren(make("p", "", "Loading requests…"));
+  refreshButton.disabled = true;
+  try {
+    const {requests} = await request("password-recovery/queue");
+    if (!requests.length) {
+      queue.replaceChildren(make("p", "", "No pending password requests."));
+      return;
+    }
+    queue.replaceChildren(...requests.map(item => {
+      const row = make("section", "password-request");
+      const identity = make("div");
+      identity.append(make("strong", "", item.name), make("code", "", item.reference));
+      const actions = make("div", "recovery-controls");
+      const approve = button("button primary", "Approve", () => decide("approved"));
+      const decline = button("button secondary", "Decline", () => decide("declined"));
+      async function decide(decision) {
+        approve.disabled = true;
+        decline.disabled = true;
+        try {
+          await request("password-recovery/review", {reference:item.reference, decision});
+          message($("review-password-feedback"), decision === "approved" ? "Password reset approved for 24 hours." : "Password reset declined.", true);
+          await loadPasswordQueue();
+        } catch (error) {
+          message($("review-password-feedback"), error.message);
+          approve.disabled = false;
+          decline.disabled = false;
+        }
+      }
+      actions.append(approve, decline);
+      row.append(identity, make("small", "", reviewDate.format(new Date(item.created * 1000)) + " ET"), actions);
+      return row;
+    }));
+  } catch (error) {
+    queue.replaceChildren(make("p", "", error.message));
+  } finally {
+    refreshButton.disabled = false;
+  }
+}
+
+$("review-passwords")?.addEventListener("click", () => {
+  message($("review-password-feedback"), "");
+  $("review-password-dialog").showModal();
+  loadPasswordQueue();
+});
+$("close-password-review")?.addEventListener("click", () => $("review-password-dialog").close());
+$("refresh-password-queue")?.addEventListener("click", loadPasswordQueue);
 
 $("answer-form").addEventListener("submit", async event => {
   event.preventDefault();
@@ -481,6 +664,10 @@ async function start() {
   if (accountReturn) {
     document.title = "Account · eljweh ser elnjeh";
     $("main").hidden = true;
+    if (query.get("mode") === "reset") {
+      await checkRecovery();
+      return;
+    }
     openAuth(query.get("mode") === "register" ? "register" : "login");
     if (!/^[a-f0-9]{64}$/.test(accountChallenge ?? "")) {
       $("auth-submit").disabled = true;
