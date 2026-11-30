@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src https://eljweh-ser-elnjeh-api.eljweh-github-pages.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="same-origin">
+  <meta name="api-origin" content="https://eljweh-ser-elnjeh-api.eljweh-github-pages.workers.dev">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100f17">
+  <meta name="description" content="One daily problem for quantitative and computer science interviews.">
+  <title>eljweh ser elnjeh — Daily Interview Practice</title>
+  <meta property="og:site_name" content="eljweh ser elnjeh">
+  <meta property="og:title" content="eljweh ser elnjeh">
+  <meta property="og:description" content="A daily quant and computer science interview problem.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="./favicon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="./" aria-label="eljweh ser elnjeh home"><span class="brand-mark" aria-hidden="true"><i>e</i></span><span class="wordmark">eljweh <span class="brand-tail">ser elnjeh</span></span></a>
+      <nav aria-label="Main navigation">
+        <a href="./" id="daily-link" aria-current="page"><span class="nav-symbol circle-symbol" aria-hidden="true"></span>Daily Challenge</a>
+        <a href="#leaderboard" id="board-link"><span class="nav-symbol bars-symbol" aria-hidden="true"></span>Leaderboard</a>
+      </nav>
+      <div id="account" class="account"></div>
+    </div>
+  </header>
+
+  <main class="page" id="main" aria-busy="true">
+    <div id="load-error" class="error-panel" hidden></div>
+    <section id="daily-view">
+      <header class="hero">
+        <div class="hero-copy">
+          <div class="hero-date" id="hero-date">DAILY INTERVIEW PRACTICE</div>
+          <h1>Your daily<br><em>interview challenge.</em></h1>
+          <p>One problem a day to sharpen your quant and CS interview skills.</p>
+        </div>
+        <div class="hero-art">
+          <canvas id="diagram" width="780" height="500" aria-hidden="true"></canvas>
+          <span id="diagram-caption" aria-hidden="true" hidden><b>A</b> STARTING VERTEX</span>
+        </div>
+      </header>
+      <div class="dashboard">
+        <article class="panel challenge" id="challenge">
+          <header class="challenge-header">
+            <div id="pills" class="pills"></div>
+            <h2 id="question-title">Loading today’s problem…</h2>
+            <div id="prompt" class="prompt"></div>
+          </header>
+          <div class="divider"></div>
+          <form id="answer-form" hidden>
+            <div id="answer-fields" class="answer-fields"></div>
+            <div class="explanation-group">
+              <label for="explanation">Explain your reasoning <span class="optional">Optional</span></label>
+              <textarea id="explanation" maxlength="2400" rows="3" placeholder="Walk through how you arrived at your answer…"></textarea>
+              <p class="field-tip">Earn a separate explanation score out of 100%.</p>
+            </div>
+            <p id="answer-error" class="notice" role="status" hidden></p>
+            <div class="submit-line"><button class="button primary" type="submit" id="submit"><span>Submit answer</span><span class="return-symbol" aria-hidden="true">↵</span></button><span id="attempt-text" class="attempt-text"></span></div>
+          </form>
+          <section id="result" class="result" aria-live="polite" hidden></section>
+        </article>
+        <aside class="sidebar" aria-label="Daily progress">
+          <section class="panel side-panel progress">
+            <h2><span class="side-icon target-symbol" aria-hidden="true"></span>Today’s progress</h2>
+            <div class="row-label"><span>Attempts used</span><strong id="attempt-count">0 / 5</strong></div>
+            <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <p id="progress-help">A correct answer earns 1 point.</p>
+          </section>
+          <section class="panel side-panel stats">
+            <h2><span class="side-icon spark-symbol" aria-hidden="true">✦</span>Your stats</h2>
+            <div class="stat-grid">
+              <div><strong id="stat-streak">—</strong><span>Day streak</span></div>
+              <div><strong id="stat-points">—</strong><span>Total points</span></div>
+            </div>
+            <div class="repair">
+              <div class="repair-copy"><span class="repair-icon" aria-hidden="true">⟳</span><span><strong>Streak repair</strong><small id="repair-copy">One repair each month</small></span></div>
+              <span id="repair-count" class="mini-count">—</span>
+            </div>
+            <button class="button secondary repair-button" id="repair-button" hidden>Repair yesterday’s streak</button>
+            <p id="repair-feedback" class="notice" role="status" hidden></p>
+          </section>
+          <section class="rules">
+            <h2>How it works</h2>
+            <p>Finish the daily problem by solving it or using all 5 attempts. Complete consecutive days to build your streak.</p>
+            <p>New challenge at midnight Eastern.</p>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="leaderboard-view" hidden>
+      <header class="hero board-hero">
+        <div class="hero-copy"><div class="hero-date">ALL-TIME RANKINGS</div><h1>The <em>Leaderboard.</em></h1><p>See who’s solving the daily challenge and who explains it best.</p></div>
+        <div class="rank-art" aria-hidden="true"><i></i><i></i><i></i></div>
+      </header>
+      <section class="panel board-panel">
+        <div class="board-top">
+          <div role="group" aria-label="Ranking type" class="segmented">
+            <button type="button" data-mode="correct" aria-pressed="true">Correct answers</button>
+            <button type="button" data-mode="reasoning" aria-pressed="false">Explanation quality</button>
+          </div>
+          <p id="board-description">One point for each daily challenge solved.</p>
+        </div>
+        <div id="board-body" aria-live="polite"></div>
+      </section>
+    </section>
+    <footer><a class="brand footer-brand" href="./"><span class="wordmark">eljweh <span class="brand-tail">ser elnjeh</span></span></a><span>Daily quant &amp; CS practice</span></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,517 @@
+"use strict";
+
+const $ = id => document.getElementById(id);
+const apiOrigin = document.querySelector('meta[name="api-origin"]')?.content ?? "";
+const accountReturn = document.querySelector('meta[name="pages-return"]')?.content ?? "";
+const query = new URLSearchParams(location.search);
+const accountChallenge = accountReturn ? query.get("challenge") : null;
+const sessionKey = "eljweh-ser-elnjeh:" + new URL("./", location.href).pathname;
+const pendingKey = sessionKey + ":sign-in";
+let pagesSession = "";
+if (apiOrigin) {
+  try { pagesSession = sessionStorage.getItem(sessionKey) ?? ""; }
+  catch { /* The session can still live in this page when storage is disabled. */ }
+}
+
+function savePagesSession(token) {
+  pagesSession = token;
+  try {
+    if (token) sessionStorage.setItem(sessionKey, token);
+    else sessionStorage.removeItem(sessionKey);
+  } catch { /* Storage is optional. */ }
+}
+
+const view = {question: null, player: null, authMode: "register", boardMode: "correct", boardRequest: 0};
+const make = (tag, className, value) => {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (value != null) element.textContent = value;
+  return element;
+};
+const button = (className, label, action) => {
+  const element = make("button", className, label);
+  element.type = "button";
+  element.addEventListener("click", action);
+  return element;
+};
+
+async function request(path, data) {
+  const activeSession = pagesSession;
+  const options = {headers: {}};
+  if (data != null) {
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(data);
+  }
+  if (apiOrigin) {
+    options.credentials = "omit";
+    if (activeSession) options.headers.Authorization = "Bearer " + activeSession;
+  }
+  const response = await fetch(apiOrigin + "/api/" + path, options);
+  const value = await response.json();
+  if (apiOrigin) {
+    const ended = response.ok && (path === "logout" || (path === "state" && !value.player));
+    if (response.ok && typeof value.session === "string") savePagesSession(value.session);
+    else if (activeSession && pagesSession === activeSession && (ended || response.status === 401)) {
+      savePagesSession("");
+    }
+  }
+  if (!response.ok) throw Object.assign(new Error(value.error || "Please try again."), {status: response.status});
+  return value;
+}
+
+function message(element, text, ok = false) {
+  element.textContent = text;
+  element.classList.toggle("ok", ok);
+  element.hidden = !text;
+}
+
+function drawDiagram(hexagon) {
+  const canvas = $("diagram");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.width, h = canvas.height, cx = 400, cy = 238;
+  ctx.clearRect(0, 0, w, h);
+  const fade = ctx.createLinearGradient(0, 0, w, 0);
+  fade.addColorStop(0, "rgba(181,142,255,0)");
+  fade.addColorStop(.33, "rgba(181,142,255,.08)");
+  fade.addColorStop(1, "rgba(181,142,255,.14)");
+  ctx.strokeStyle = fade;
+  ctx.lineWidth = 1;
+  for (let x=16; x<w; x+=29) {
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
+  }
+  for (let y=14; y<h; y+=29) {
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+  }
+  const aura = ctx.createRadialGradient(cx,cy,20,cx,cy,222);
+  aura.addColorStop(0,"#ab72ff29");
+  aura.addColorStop(1,"#a16def00");
+  ctx.fillStyle = aura;
+  ctx.fillRect(0,0,w,h);
+  ctx.setLineDash([2,9]);
+  for (const radius of [164, 198, 234]) {
+    ctx.strokeStyle = "#a789d942";
+    ctx.beginPath(); ctx.arc(cx,cy,radius,0,Math.PI*2); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  const distance = 133;
+  const coordinates = Array.from({length: hexagon ? 6 : 8}, (_, index) => {
+    const angle = -Math.PI/2 + index*Math.PI*2/(hexagon ? 6 : 8);
+    return [cx + distance*Math.cos(angle), cy + distance*Math.sin(angle)];
+  });
+  if (hexagon) {
+    ctx.beginPath();
+    coordinates.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+    ctx.closePath();
+    const tint = ctx.createLinearGradient(cx,cy-distance,cx,cy+distance);
+    tint.addColorStop(0,"#9664ed48");
+    tint.addColorStop(1,"#5e40a011");
+    ctx.fillStyle = tint;
+    ctx.fill();
+    ctx.strokeStyle = "#bb94ff";
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 13;
+    ctx.shadowColor = "#a36cf0";
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#a988e35a";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 7]);
+    for (const [x,y] of coordinates) {
+      ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(x,y); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ac86db88";
+    ctx.fillRect(cx-3,cy-3,6,6);
+  } else {
+    ctx.strokeStyle = "#bd97ffad";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx,cy,distance,0,Math.PI*2);
+    ctx.stroke();
+  }
+  coordinates.forEach(([x,y],i) => {
+    ctx.shadowBlur = i === 0 ? 22 : 10;
+    ctx.shadowColor = "#b481ff";
+    ctx.fillStyle = i === 0 ? "#f7dfff" : "#c49bff";
+    ctx.beginPath(); ctx.arc(x,y,i === 0 ? 7.5 : 5,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+    if (i === 0) {
+      ctx.strokeStyle = "#c49bff9e";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x,y,16,0,Math.PI*2); ctx.stroke();
+      if (hexagon) {
+        ctx.fillStyle = "#e2c9ff";
+        ctx.font = "bold 16px sans-serif";
+        ctx.fillText("A", x+18, y-10);
+      }
+    }
+  });
+}
+
+function renderQuestion(question) {
+  const date = new Date(question.id + "T12:00:00Z");
+  $("hero-date").textContent = date.toLocaleDateString("en-US", {
+    weekday: "long", month: "long", day: "numeric", timeZone:"UTC"
+  }).toUpperCase();
+  $("pills").replaceChildren(make("span", "pill", question.topic), make("span", "pill level", question.level));
+  $("question-title").textContent = question.title;
+  $("prompt").replaceChildren(...question.prompt.map(text => make("p", "", text)));
+  $("answer-fields").replaceChildren(...question.fields.map((label, i) => {
+    const group = make("div");
+    const input = make("input");
+    input.id = "answer-" + i;
+    input.type = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.required = true;
+    input.maxLength = 70;
+    input.placeholder = "Enter a number or fraction";
+    const labelNode = make("label", "", label);
+    labelNode.htmlFor = input.id;
+    group.append(labelNode, input);
+    return group;
+  }));
+  $("explanation").value = view.player?.explanation ?? "";
+  $("diagram-caption").hidden = question.diagram !== "hexagon";
+  drawDiagram(question.diagram === "hexagon");
+}
+
+function renderAccount(player) {
+  const account = $("account");
+  if (!player) {
+    account.replaceChildren(
+      button("link-button", "Sign in", () => openAuth("login")),
+      button("button primary", "Create account", () => openAuth("register"))
+    );
+    return;
+  }
+  const member = make("div", "member");
+  const streak = make("span", "streak-chip", "♨ " + player.streak);
+  streak.setAttribute("aria-label", player.streak + " day streak");
+  streak.title = player.streak + " day streak";
+  member.append(make("span", "member-name", player.name), streak);
+  account.replaceChildren(member, button("link-button", "Sign out", async () => {
+    try {
+      await request("logout", {});
+      $("answer-form").reset();
+      await refresh();
+    } catch (error) {
+      showLoadError(error.message);
+    }
+  }));
+}
+
+function renderResult(player) {
+  const result = $("result");
+  result.replaceChildren();
+  if (!player?.solution) return;
+  const solved = player.status === "solved";
+  result.append(
+    make("div", "result-heading" + (solved ? " success" : ""), solved ? "✓ Solved · +1 point" : "Challenge complete · 0 points"),
+    make("h3", "", "Solution"),
+    make("p", "correct-answer", player.solution.answer),
+    make("p", "", player.solution.text)
+  );
+  if (player.score != null) {
+    result.append(make("h3", "", "Explanation score · " + player.score + "%"));
+    const list = make("ul", "rubric");
+    for (const item of player.feedback) {
+      const li = make("li", item.met ? "met" : "");
+      const mark = make("b", "", item.met ? "✓" : "○");
+      mark.setAttribute("aria-label", item.met ? "Criterion met" : "Criterion missing");
+      li.append(mark, make("span", "", item.label));
+      list.append(li);
+    }
+    result.append(list);
+  } else {
+    result.append(make("h3", "", "Explanation score"), make("p", "", "No explanation was submitted for this challenge."));
+  }
+}
+
+function renderProgress() {
+  const player = view.player;
+  const tries = player?.attempts ?? 0;
+  const remaining = 5 - tries;
+  const done = player?.status === "solved" || player?.status === "exhausted";
+  $("answer-form").hidden = !view.question || done;
+  $("answer-form").noValidate = !player;
+  $("result").hidden = !done;
+  $("attempt-count").textContent = tries + " / 5";
+  $("attempt-text").textContent = remaining + (remaining === 1 ? " attempt left" : " attempts left");
+  $("submit").firstElementChild.textContent = player ? "Submit answer" : "Create account to submit";
+  [...$("meter").children].forEach((bar,i) => {
+    bar.className = i < tries ? player.status === "solved" ? "solved" : "used" : "";
+  });
+  $("progress-help").textContent = done ? player.status === "solved" ?
+    "Solved. You earned 1 point today." : "You used all 5 attempts. Your streak counts today." : "A correct answer earns 1 point.";
+  $("stat-streak").textContent = player?.streak ?? "—";
+  $("stat-points").textContent = player?.points ?? "—";
+  $("repair-count").textContent = player ? (player.repairAvailable ? "1 / 1" : "0 / 1") : "—";
+  $("repair-copy").textContent = player?.repairAvailable === false ? "Used this month" : "One repair each month";
+  $("repair-button").hidden = !player?.repairEligible;
+  renderAccount(player);
+  renderResult(player);
+}
+
+function showLoadError(text) {
+  $("load-error").replaceChildren(make("span", "", text), button("link-button", "Try again", refresh));
+  $("load-error").hidden = false;
+}
+
+async function refresh() {
+  try {
+    const state = await request("state");
+    const changed = state.question.id !== view.question?.id;
+    const newPlayer = state.player?.name !== view.player?.name;
+    view.player = state.player;
+    view.question = state.question;
+    if (changed) {
+      message($("answer-error"), "");
+      renderQuestion(state.question);
+    } else if (newPlayer && state.player?.explanation) {
+      $("explanation").value = state.player.explanation;
+    }
+    renderProgress();
+    $("load-error").hidden = true;
+    if (location.hash === "#leaderboard") await renderBoard();
+  } catch (error) {
+    showLoadError(error.message);
+  } finally {
+    $("main").setAttribute("aria-busy", "false");
+  }
+}
+
+async function goToAccount(mode) {
+  try {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const toHex = value => Array.from(value, byte => byte.toString(16).padStart(2, "0")).join("");
+    const verifier = toHex(bytes);
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    const draft = {
+      verifier,
+      board: location.hash === "#leaderboard",
+      day: view.question?.id,
+      answers: [...$("answer-fields").querySelectorAll("input")].map(input => input.value),
+      explanation: $("explanation").value
+    };
+    sessionStorage.setItem(pendingKey, JSON.stringify(draft));
+    const target = new URL("/account", apiOrigin);
+    target.searchParams.set("mode", mode);
+    target.searchParams.set("challenge", toHex(new Uint8Array(hash)));
+    location.assign(target);
+  } catch {
+    showLoadError("Sign-in needs a browser tab that allows temporary storage.");
+  }
+}
+
+function openAuth(mode) {
+  if (apiOrigin) return goToAccount(mode);
+  view.authMode = mode;
+  const register = mode === "register";
+  $("auth-title").textContent = register ? "Create your account" : "Welcome back";
+  $("auth-subtitle").textContent = register ? "Save your attempts, streak, and leaderboard score." : "Sign in to pick up where you left off.";
+  $("auth-submit").textContent = register ? "Create account" : "Sign in";
+  $("auth-switch-label").textContent = register ? "Already have an account?" : "New to eljweh ser elnjeh?";
+  $("auth-switch").textContent = register ? "Sign in" : "Create an account";
+  $("password").autocomplete = register ? "new-password" : "current-password";
+  $("password").minLength = register ? 10 : 1;
+  $("password").placeholder = register ? "At least 10 characters" : "Your password";
+  $("password").value = "";
+  message($("auth-error"), "");
+  if (!$("auth-dialog").open) $("auth-dialog").showModal();
+  $("username").focus();
+}
+
+$("auth-switch")?.addEventListener("click", () => openAuth(view.authMode === "login" ? "register" : "login"));
+document.querySelector(".dialog-close")?.addEventListener("click", () => $("auth-dialog").close());
+$("auth-dialog")?.addEventListener("close", () => {
+  if (accountReturn) location.replace(accountReturn);
+});
+$("auth-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  $("auth-submit").disabled = true;
+  $("auth-switch").disabled = true;
+  message($("auth-error"), "");
+  try {
+    const data = await request(view.authMode, {
+      name: $("username").value,
+      password: $("password").value,
+      ...(accountReturn ? {challenge: accountChallenge ?? ""} : {})
+    });
+    $("auth-form").reset();
+    if (accountReturn) {
+      const target = new URL(accountReturn);
+      target.hash = "signin=" + data.code;
+      location.replace(target);
+      return;
+    }
+    $("auth-dialog").close();
+    await refresh();
+    if (!$("daily-view").hidden) $("answer-0")?.focus();
+  } catch (error) {
+    message($("auth-error"), error.message);
+  } finally {
+    $("auth-submit").disabled = false;
+    $("auth-switch").disabled = false;
+  }
+});
+
+$("answer-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!view.player) return openAuth("register");
+  const submit = $("submit");
+  submit.disabled = true;
+  message($("answer-error"), "");
+  try {
+    const data = await request("attempt", {
+      day: view.question.id,
+      attempt: view.player.attempts,
+      answers: [...$("answer-fields").querySelectorAll("input")].map(input => input.value),
+      explanation: $("explanation").value
+    });
+    view.player = data.player;
+    renderProgress();
+    if (view.player.status === "active") {
+      const remaining = 5 - view.player.attempts;
+      message($("answer-error"), "That answer didn’t match. " + remaining + (remaining === 1 ? " attempt remaining." : " attempts remaining."));
+    } else {
+      $("result").tabIndex = -1;
+      $("result").focus({preventScroll: true});
+    }
+  } catch (error) {
+    if (error.status === 409 || error.status === 401) await refresh();
+    message($("answer-error"), error.message);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+$("repair-button").addEventListener("click", async () => {
+  $("repair-button").disabled = true;
+  try {
+    const data = await request("repair", {});
+    view.player = data.player;
+    renderProgress();
+    message($("repair-feedback"), "Yesterday’s streak is repaired.", true);
+  } catch (error) {
+    message($("repair-feedback"), error.message);
+  } finally {
+    $("repair-button").disabled = false;
+  }
+});
+
+function boardEmpty(title, description) {
+  const empty = make("div", "empty");
+  empty.append(make("strong", "", title), make("p", "", description));
+  $("board-body").replaceChildren(empty);
+}
+
+async function renderBoard() {
+  const requestId = ++view.boardRequest;
+  const reasoning = view.boardMode === "reasoning";
+  $("board-description").textContent = reasoning ?
+    "Ranked by average score across submitted explanations." : "One point for each daily challenge solved.";
+  boardEmpty("Loading rankings…", "");
+  try {
+    const {entries} = await request("leaderboard?mode=" + view.boardMode);
+    if (requestId !== view.boardRequest) return;
+    if (!entries.length) {
+      boardEmpty("The leaderboard is open", reasoning ?
+        "Submit an explanation with your daily answer to get ranked." : "Solve the daily challenge to claim the first spot.");
+      return;
+    }
+    const wrap = make("div", "table-wrap");
+    const table = make("table");
+    table.setAttribute("aria-label", reasoning ? "Explanation quality rankings" : "Correct answer rankings");
+    const heading = table.createTHead().insertRow();
+    for (const title of ["Rank","Player","Streak",reasoning ? "Avg. score" : "Points"]) {
+      const th = make("th", "", title);
+      th.scope = "col";
+      heading.append(th);
+    }
+    const body = table.createTBody();
+    for (const entry of entries) {
+      const row = body.insertRow();
+      row.classList.toggle("you", entry.you);
+      row.insertCell().textContent = "#" + entry.rank;
+      const name = make("div", "table-player");
+      name.append(make("strong", "", entry.name));
+      if (entry.you) name.append(make("span", "you-label", "You"));
+      row.insertCell().append(name);
+      row.insertCell().textContent = entry.streak + (entry.streak === 1 ? " day" : " days");
+      row.insertCell().textContent = reasoning ? entry.average + "%" : entry.points;
+    }
+    wrap.append(table);
+    $("board-body").replaceChildren(wrap);
+  } catch (error) {
+    if (requestId === view.boardRequest) boardEmpty("Couldn’t load the rankings", error.message);
+  }
+}
+
+function navigate() {
+  const board = location.hash === "#leaderboard";
+  $("daily-view").hidden = board;
+  $("leaderboard-view").hidden = !board;
+  $("daily-link").toggleAttribute("aria-current", !board);
+  $("board-link").toggleAttribute("aria-current", board);
+  (board ? $("board-link") : $("daily-link")).setAttribute("aria-current", "page");
+  window.scrollTo(0,0);
+  if (board) renderBoard();
+}
+
+for (const tab of document.querySelectorAll("[data-mode]")) {
+  tab.addEventListener("click", () => {
+    view.boardMode = tab.dataset.mode;
+    for (const other of document.querySelectorAll("[data-mode]")) other.setAttribute("aria-pressed", String(other === tab));
+    renderBoard();
+  });
+}
+window.addEventListener("hashchange", navigate);
+const easternDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"
+});
+function checkForNewDay() {
+  if (!accountReturn && !document.hidden && view.question?.id !== easternDate.format(new Date())) refresh();
+}
+document.addEventListener("visibilitychange", checkForNewDay);
+setInterval(checkForNewDay, 30000);
+async function start() {
+  if (accountReturn) {
+    document.title = "Account · eljweh ser elnjeh";
+    $("main").hidden = true;
+    openAuth(query.get("mode") === "register" ? "register" : "login");
+    if (!/^[a-f0-9]{64}$/.test(accountChallenge ?? "")) {
+      $("auth-submit").disabled = true;
+      $("auth-switch").disabled = true;
+      message($("auth-error"), "This sign-in link is invalid. Close this form and try again from the practice site.");
+    }
+    return;
+  }
+  drawDiagram(true);
+  const code = apiOrigin ? new URLSearchParams(location.hash.slice(1)).get("signin") : null;
+  if (!code) {
+    if (location.hash) navigate();
+    await refresh();
+    return;
+  }
+  let pending, error;
+  try {
+    pending = JSON.parse(sessionStorage.getItem(pendingKey));
+    sessionStorage.removeItem(pendingKey);
+    if (!pending?.verifier) throw new Error("Open sign-in from this tab and try again.");
+    await request("exchange", {code, verifier: pending.verifier});
+  } catch (cause) {
+    error = cause.message;
+  }
+  history.replaceState(null, "", location.pathname + location.search + (pending?.board ? "#leaderboard" : ""));
+  if (pending?.board) navigate();
+  await refresh();
+  if (pending && pending.day === view.question?.id) {
+    $("answer-fields").querySelectorAll("input").forEach((input, i) => input.value = pending.answers?.[i] ?? "");
+    $("explanation").value = pending.explanation ?? "";
+  }
+  if (error) showLoadError(error);
+}
+start();
