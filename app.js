@@ -155,9 +155,11 @@ function renderQuestion(question) {
   $("hero-date").textContent = date.toLocaleDateString("en-US", {
     weekday: "long", month: "long", day: "numeric", timeZone:"UTC"
   }).toUpperCase();
+  $("pills").hidden = Boolean(question.generating);
   $("pills").replaceChildren(make("span", "pill", question.topic), make("span", "pill level", question.level));
   $("question-title").textContent = question.title;
-  $("prompt").replaceChildren(...question.prompt.map(text => make("p", "", text)));
+  const prompt = question.generating ? ["Your new problem will appear here when it’s ready."] : question.prompt;
+  $("prompt").replaceChildren(...prompt.map(text => make("p", "", text)));
   $("answer-fields").replaceChildren(...question.fields.map((label, i) => {
     const group = make("div");
     const input = make("input");
@@ -212,9 +214,17 @@ function renderResult(player) {
     make("div", "result-heading" + (solved ? " success" : ""), solved ? "✓ Solved · +1 point" : "Challenge complete · 0 points"),
     make("h3", "", "Solution"),
     make("p", "correct-answer", player.solution.answer),
-    make("p", "", player.solution.text)
+    make("p", "solution-text", player.solution.text)
   );
-  if (player.score != null) {
+  if (player.gradingPending) {
+    result.append(make("h3", "", "AI explanation review"), make("p", "", "Your score and feedback will appear here when the review is ready."));
+  } else if (player.aiReview) {
+    result.append(make("h3", "", "AI explanation score · " + player.score + "%"),
+      make("p", "solution-text", player.aiReview.feedback));
+    if (player.aiReview.correction) {
+      result.append(make("h3", "", "Corrected explanation"), make("p", "solution-text", player.aiReview.correction));
+    }
+  } else if (player.score != null) {
     result.append(make("h3", "", "Explanation score · " + player.score + "%"));
     const list = make("ul", "rubric");
     for (const item of player.feedback) {
@@ -235,7 +245,8 @@ function renderProgress() {
   const tries = player?.attempts ?? 0;
   const remaining = 5 - tries;
   const done = player?.status === "solved" || player?.status === "exhausted";
-  $("answer-form").hidden = !view.question || done;
+  $("answer-form").hidden = !view.question || Boolean(view.question.generating) || done;
+  $("challenge-divider").hidden = Boolean(view.question?.generating);
   $("answer-form").noValidate = !player;
   $("result").hidden = !done;
   $("attempt-count").textContent = tries + " / 5";
@@ -255,6 +266,15 @@ function renderProgress() {
   if (reviewButton) reviewButton.hidden = !player?.canReviewPasswords;
   renderAccount(player);
   renderResult(player);
+  scheduleAIRefresh();
+}
+
+let aiRefreshTimer;
+function scheduleAIRefresh() {
+  clearTimeout(aiRefreshTimer);
+  if (!document.hidden && (view.question?.generating || view.player?.gradingPending)) {
+    aiRefreshTimer = setTimeout(refresh, 12000);
+  }
 }
 
 function showLoadError(text) {
@@ -265,7 +285,8 @@ function showLoadError(text) {
 async function refresh() {
   try {
     const state = await request("state");
-    const changed = state.question.id !== view.question?.id;
+    const changed = state.question.id !== view.question?.id ||
+      state.question.version !== view.question?.version || state.question.generating !== view.question?.generating;
     const newPlayer = state.player?.name !== view.player?.name;
     view.player = state.player;
     view.question = state.question;
@@ -282,6 +303,7 @@ async function refresh() {
     showLoadError(error.message);
   } finally {
     $("main").setAttribute("aria-busy", "false");
+    scheduleAIRefresh();
   }
 }
 
@@ -295,6 +317,7 @@ async function goToAccount(mode) {
       verifier,
       board: location.hash === "#leaderboard",
       day: view.question?.id,
+      version: view.question?.version,
       answers: [...$("answer-fields").querySelectorAll("input")].map(input => input.value),
       explanation: $("explanation").value
     };
@@ -550,6 +573,7 @@ $("answer-form").addEventListener("submit", async event => {
   try {
     const data = await request("attempt", {
       day: view.question.id,
+      version: view.question.version,
       attempt: view.player.attempts,
       answers: [...$("answer-fields").querySelectorAll("input")].map(input => input.value),
       explanation: $("explanation").value
@@ -595,7 +619,7 @@ async function renderBoard() {
   const requestId = ++view.boardRequest;
   const reasoning = view.boardMode === "reasoning";
   $("board-description").textContent = reasoning ?
-    "Ranked by average score across submitted explanations." : "One point for each daily challenge solved.";
+    "Ranked by average score across graded explanations." : "One point for each daily challenge solved.";
   boardEmpty("Loading rankings…", "");
   try {
     const {entries} = await request("leaderboard?mode=" + view.boardMode);
@@ -657,6 +681,7 @@ const easternDate = new Intl.DateTimeFormat("en-CA", {
 });
 function checkForNewDay() {
   if (!accountReturn && !document.hidden && view.question?.id !== easternDate.format(new Date())) refresh();
+  else scheduleAIRefresh();
 }
 document.addEventListener("visibilitychange", checkForNewDay);
 setInterval(checkForNewDay, 30000);
@@ -695,7 +720,8 @@ async function start() {
   history.replaceState(null, "", location.pathname + location.search + (pending?.board ? "#leaderboard" : ""));
   if (pending?.board) navigate();
   await refresh();
-  if (pending && pending.day === view.question?.id) {
+  if (pending && pending.day === view.question?.id &&
+      (pending.version ?? "legacy") === (view.question?.version ?? "legacy")) {
     $("answer-fields").querySelectorAll("input").forEach((input, i) => input.value = pending.answers?.[i] ?? "");
     $("explanation").value = pending.explanation ?? "";
   }

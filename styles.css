@@ -110,6 +110,7 @@ textarea{resize:vertical;min-height:83px;display:block}
 .result-heading.success{background:#20372f;border-color:#365949;color:#b1eacb}
 .result h3{font:700 1.35rem var(--display);margin:15px 0 5px}
 .result p{color:#c7c1d0}
+.solution-text{white-space:pre-line}
 .result .correct-answer{color:#d6bfff;font:700 1.48rem var(--display);margin:8px 0}
 .rubric{list-style:none;padding:0;margin:9px 0 0;color:var(--muted);font-size:.9375rem}
 .rubric li{padding:6px 0;display:flex;gap:9px}

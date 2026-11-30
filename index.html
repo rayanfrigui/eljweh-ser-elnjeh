@@ -17,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=af9537f00c6b">
-  <script src="./app.js?v=b0ab23ecd06a" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=b54e67d0fac2">
+  <script src="./app.js?v=693383a611bf" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -53,13 +53,13 @@
             <h2 id="question-title">Loading today’s problem…</h2>
             <div id="prompt" class="prompt"></div>
           </header>
-          <div class="divider"></div>
+          <div class="divider" id="challenge-divider"></div>
           <form id="answer-form" hidden>
             <div id="answer-fields" class="answer-fields"></div>
             <div class="explanation-group">
               <label for="explanation">Explain your reasoning <span class="optional">Optional</span></label>
               <textarea id="explanation" maxlength="2400" rows="3" placeholder="Walk through how you arrived at your answer…"></textarea>
-              <p class="field-tip">Earn a separate explanation score out of 100%.</p>
+              <p class="field-tip">AI grades your explanation out of 100% after you finish.</p>
             </div>
             <p id="answer-error" class="notice" role="status" hidden></p>
             <div class="submit-line"><button class="button primary" type="submit" id="submit"><span>Submit answer</span><span class="return-symbol" aria-hidden="true">↵</span></button><span id="attempt-text" class="attempt-text"></span></div>
