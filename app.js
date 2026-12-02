@@ -7,18 +7,50 @@ const query = new URLSearchParams(location.search);
 const accountChallenge = accountReturn ? query.get("challenge") : null;
 const sessionKey = "eljweh-ser-elnjeh:" + new URL("./", location.href).pathname;
 const pendingKey = sessionKey + ":sign-in";
-let pagesSession = "";
-if (apiOrigin) {
-  try { pagesSession = sessionStorage.getItem(sessionKey) ?? ""; }
-  catch { /* The session can still live in this page when storage is disabled. */ }
+const rememberedKey = sessionKey + ":remembered";
+const validSession = /^[a-f0-9]{64}$/;
+
+function readPagesSession() {
+  if (!apiOrigin) return "";
+  try {
+    const session = sessionStorage.getItem(sessionKey);
+    if (validSession.test(session ?? "")) return session;
+  } catch { /* This storage may be unavailable. */ }
+  try {
+    const saved = JSON.parse(localStorage.getItem(rememberedKey));
+    if (saved && validSession.test(saved.token ?? "") && saved.expiresAt * 1000 > Date.now()) return saved.token;
+    if (saved) localStorage.removeItem(rememberedKey);
+  } catch { /* This storage may be unavailable. */ }
+  return "";
 }
 
-function savePagesSession(token) {
-  pagesSession = token;
+let pagesSession = readPagesSession();
+
+function savePagesSession({session, remember, expiresAt}) {
+  pagesSession = session;
+  let saved = false;
   try {
-    if (token) sessionStorage.setItem(sessionKey, token);
-    else sessionStorage.removeItem(sessionKey);
+    if (remember && Number.isInteger(expiresAt)) {
+      localStorage.setItem(rememberedKey, JSON.stringify({token:session,expiresAt}));
+      saved = true;
+    } else {
+      localStorage.removeItem(rememberedKey);
+    }
+  } catch { /* Use the current tab when persistent storage is unavailable. */ }
+  try {
+    if (saved) sessionStorage.removeItem(sessionKey);
+    else sessionStorage.setItem(sessionKey, session);
+  } catch { /* Keep the session in memory if storage is unavailable. */ }
+}
+
+function clearPagesSession(token) {
+  pagesSession = "";
+  try {
+    if (sessionStorage.getItem(sessionKey) === token) sessionStorage.removeItem(sessionKey);
   } catch { /* Storage is optional. */ }
+  try {
+    if (JSON.parse(localStorage.getItem(rememberedKey))?.token === token) localStorage.removeItem(rememberedKey);
+  } catch { /* Do not clear a different session from another tab. */ }
 }
 
 const view = {question: null, player: null, authMode: "register", boardMode: "correct", boardRequest: 0};
@@ -51,9 +83,9 @@ async function request(path, data) {
   const value = await response.json();
   if (apiOrigin) {
     const ended = response.ok && (path === "logout" || (path === "state" && !value.player));
-    if (response.ok && typeof value.session === "string") savePagesSession(value.session);
+    if (response.ok && typeof value.session === "string") savePagesSession(value);
     else if (activeSession && pagesSession === activeSession && (ended || response.status === 401)) {
-      savePagesSession("");
+      clearPagesSession(activeSession);
     }
   }
   if (!response.ok) throw Object.assign(new Error(value.error || "Please try again."), {status: response.status});
@@ -344,6 +376,8 @@ function openAuth(mode) {
   $("auth-switch-label").textContent = register ? "Already have an account?" : "New to eljweh ser elnjeh?";
   $("auth-switch").textContent = register ? "Sign in" : "Create an account";
   $("forgot-password").hidden = register;
+  $("remember-device-option").hidden = register;
+  $("remember-device").checked = false;
   $("password").autocomplete = register ? "new-password" : "current-password";
   $("password").minLength = register ? 10 : 1;
   $("password").placeholder = register ? "At least 10 characters" : "Your password";
@@ -366,6 +400,7 @@ $("auth-form")?.addEventListener("submit", async event => {
     const data = await request(view.authMode, {
       name: $("username").value,
       password: $("password").value,
+      remember: view.authMode === "login" && $("remember-device").checked,
       ...(accountReturn ? {challenge: accountChallenge ?? ""} : {})
     });
     $("auth-form").reset();
